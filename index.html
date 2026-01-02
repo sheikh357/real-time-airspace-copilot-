@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Airspace Copilot</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+        background: #0f172a;
+        color: #e5e7eb;
+      }
+      h1 {
+        margin-bottom: 0.5rem;
+      }
+      .tabs {
+        display: flex;
+        gap: 1rem;
+        margin-bottom: 1rem;
+      }
+      .tab {
+        padding: 0.5rem 1rem;
+        border-radius: 999px;
+        background: #1f2937;
+        cursor: pointer;
+      }
+      .tab.active {
+        background: #3b82f6;
+        color: white;
+      }
+      .panel {
+        display: none;
+        padding: 1rem;
+        border-radius: 0.75rem;
+        background: #111827;
+        border: 1px solid #374151;
+        margin-top: 0.5rem;
+      }
+      .panel.active {
+        display: block;
+      }
+      label {
+        display: block;
+        margin-top: 0.5rem;
+        margin-bottom: 0.25rem;
+      }
+      input,
+      textarea,
+      select {
+        width: 100%;
+        padding: 0.4rem 0.5rem;
+        border-radius: 0.5rem;
+        border: 1px solid #4b5563;
+        background: #020617;
+        color: #e5e7eb;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 0.75rem;
+        padding: 0.5rem 1rem;
+        border-radius: 999px;
+        border: none;
+        background: #3b82f6;
+        color: white;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button:hover {
+        background: #2563eb;
+      }
+      .answer-box {
+        margin-top: 1rem;
+        padding: 0.75rem;
+        border-radius: 0.75rem;
+        background: #020617;
+        border: 1px solid #374151;
+        min-height: 3rem;
+        white-space: pre-wrap;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 0.75rem;
+        font-size: 0.85rem;
+      }
+      th,
+      td {
+        border: 1px solid #374151;
+        padding: 0.4rem;
+        text-align: left;
+      }
+      th {
+        background: #111827;
+      }
+      .small {
+        font-size: 0.8rem;
+        color: #9ca3af;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>✈️ Airspace Copilot</h1>
+    <p class="small">
+      Backend: OpenSky → snapshots → MCP → LangGraph agents → this UI.
+    </p>
+
+    <div class="tabs">
+      <div class="tab active" data-target="traveler">Traveler Mode</div>
+      <div class="tab" data-target="ops">Ops Mode</div>
+    </div>
+
+    <!-- Traveler Panel -->
+    <div class="panel active" id="traveler">
+      <h2>Traveler Mode – Personal Flight Watchdog</h2>
+      <label for="trav-region">Region</label>
+      <select id="trav-region">
+        <option value="region_turkiye">region_turkiye</option>
+      </select>
+
+      <label for="trav-callsign">Flight callsign (e.g. PGT83JD)</label>
+      <input id="trav-callsign" />
+
+      <label for="trav-question">Question about your flight</label>
+      <textarea id="trav-question" rows="3">
+Where is my flight now, and is it climbing or descending?</textarea
+      >
+
+      <button onclick="sendTraveler()">Ask Airspace Copilot</button>
+
+      <div class="answer-box" id="trav-answer"></div>
+
+      <h3>Flight details</h3>
+      <div class="answer-box" id="trav-details"></div>
+    </div>
+
+    <!-- Ops Panel -->
+    <div class="panel" id="ops">
+      <h2>Ops Mode – Airspace Operations View</h2>
+
+      <label for="ops-region">Region</label>
+      <select id="ops-region">
+        <option value="region_turkiye">region_turkiye</option>
+      </select>
+
+      <button onclick="fetchSnapshot()">Fetch Latest Snapshot</button>
+      <button onclick="askOpsSummary()">Get Ops Summary</button>
+
+      <div id="ops-meta" class="small" style="margin-top: 0.5rem"></div>
+
+      <div id="ops-table"></div>
+
+      <h3>Ops Summary</h3>
+      <div class="answer-box" id="ops-answer"></div>
+    </div>
+
+    <script>
+      const API_BASE = "http://127.0.0.1:8003";
+
+      // Tab switching
+      document.querySelectorAll(".tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          document
+            .querySelectorAll(".tab")
+            .forEach((t) => t.classList.remove("active"));
+          document
+            .querySelectorAll(".panel")
+            .forEach((p) => p.classList.remove("active"));
+          tab.classList.add("active");
+          document.getElementById(tab.dataset.target).classList.add("active");
+        });
+      });
+
+      // -------- Traveler Mode --------
+
+      function renderTravelerDetails(f) {
+        const box = document.getElementById("trav-details");
+        if (!f) {
+          box.textContent = "No structured status available for this flight.";
+          return;
+        }
+
+        const cs = (f.callsign || "").trim() || "(unknown)";
+        const lat = f.latitude ?? "N/A";
+        const lon = f.longitude ?? "N/A";
+        const alt = f.geo_altitude ?? f.baro_altitude ?? "N/A";
+        const speed = f.velocity_mps ?? "N/A";
+        const heading = f.true_track_deg ?? "N/A";
+        const onGround = f.on_ground ? "Yes" : "No";
+
+        box.textContent =
+          `Callsign: ${cs}\n` +
+          `Position: lat=${lat}, lon=${lon}\n` +
+          `Altitude: ${alt} m\n` +
+          `Speed: ${speed} m/s\n` +
+          `Heading: ${heading}°\n` +
+          `On ground: ${onGround}`;
+      }
+
+      async function sendTraveler() {
+        const region = document.getElementById("trav-region").value;
+        const callsign = document.getElementById("trav-callsign").value.trim();
+        const question = document.getElementById("trav-question").value.trim();
+        const answerBox = document.getElementById("trav-answer");
+        const detailsBox = document.getElementById("trav-details");
+
+        if (!callsign) {
+          answerBox.textContent = "⚠️ Please enter a callsign first.";
+          detailsBox.textContent = "";
+          return;
+        }
+        answerBox.textContent = "Thinking...";
+        detailsBox.textContent = "Loading flight details...";
+
+        try {
+          // 1) Ask the Traveler agent (LLM)
+          const chatRes = await fetch(`${API_BASE}/api/traveler_chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ region, callsign, question }),
+          });
+          const chatData = await chatRes.json();
+          answerBox.textContent = chatData.answer || "(no answer)";
+
+          // 2) Fetch structured status for the numeric panel
+          const statusRes = await fetch(`${API_BASE}/api/traveler_status`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ region, callsign }),
+          });
+
+          if (!statusRes.ok) {
+            detailsBox.textContent =
+              "Could not load structured status for this flight.";
+            return;
+          }
+
+          const statusData = await statusRes.json();
+          renderTravelerDetails(statusData.flight);
+        } catch (e) {
+          answerBox.textContent = "Error calling backend: " + e;
+          detailsBox.textContent = "Error calling backend for status: " + e;
+        }
+      }
+
+      // -------- Ops Mode --------
+
+      // Simple anomaly classifier for each flight row
+      function classifyFlight(f) {
+        const alt = f.geo_altitude ?? f.baro_altitude;
+        const speed = f.velocity_mps;
+        const onGround = f.on_ground;
+
+        // Very simple rule set; describe these in your report.
+        if (
+          !onGround &&
+          alt != null &&
+          alt > 3000 &&
+          speed != null &&
+          speed < 40
+        ) {
+          return "⚠️ Low speed @ high alt";
+        }
+        if (!onGround && speed != null && speed < 5) {
+          return "⚠️ Almost stationary in air";
+        }
+        if (onGround && speed != null && speed > 30) {
+          return "⚠️ High speed on ground";
+        }
+        return "Normal";
+      }
+
+      async function fetchSnapshot() {
+        const region = document.getElementById("ops-region").value;
+        const meta = document.getElementById("ops-meta");
+        const tableDiv = document.getElementById("ops-table");
+        meta.textContent = "Loading snapshot...";
+        tableDiv.innerHTML = "";
+
+        try {
+          const res = await fetch(
+            `${API_BASE}/api/ops_snapshot?region=${encodeURIComponent(region)}`
+          );
+          const data = await res.json();
+          meta.textContent = `Snapshot time: ${data.timestamp_readable} — flights in region: ${data.flight_count}`;
+
+          const flights = data.flights || [];
+          if (!flights.length) {
+            tableDiv.textContent = "No flights in snapshot.";
+            return;
+          }
+
+          const first = flights.slice(0, 20);
+          let html =
+            "<table><tr><th>Callsign</th><th>ICAO24</th><th>Altitude (m)</th><th>Speed (m/s)</th><th>On ground?</th><th>Status</th></tr>";
+          for (const f of first) {
+            const cs = (f.callsign || "").trim();
+            const alt = f.geo_altitude ?? f.baro_altitude ?? "N/A";
+            const speed = f.velocity_mps ?? "N/A";
+            const onGroundStr = f.on_ground ? "true" : "false";
+            const status = classifyFlight(f);
+
+            html += `<tr>
+              <td>${cs}</td>
+              <td>${f.icao24}</td>
+              <td>${alt}</td>
+              <td>${speed}</td>
+              <td>${onGroundStr}</td>
+              <td>${status}</td>
+            </tr>`;
+          }
+          html += "</table>";
+          tableDiv.innerHTML = html;
+        } catch (e) {
+          meta.textContent = "Error loading snapshot: " + e;
+        }
+      }
+
+      async function askOpsSummary() {
+        const region = document.getElementById("ops-region").value;
+        const box = document.getElementById("ops-answer");
+        box.textContent = "Asking Ops Analyst Agent...";
+
+        try {
+          const res = await fetch(`${API_BASE}/api/ops_summary`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ region }),
+          });
+          const data = await res.json();
+          box.textContent = data.answer || "(no answer)";
+        } catch (e) {
+          box.textContent = "Error calling backend: " + e;
+        }
+      }
+    </script>
+  </body>
+</html>

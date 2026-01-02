@@ -1,0 +1,64 @@
+{
+  "name": "Latest Region Snapshot API (via Python)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "latest-region",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d5b3dec2-8224-4fbe-9939-d4e3f5414453",
+      "name": "Webhook",
+      "webhookId": "f322d3b4-3c85-4e27-8c21-3e2465fe3a4f"
+    },
+    {
+      "parameters": {
+        "url": "http://192.168.100.27:8002/snapshot/region_turkiye",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "bb477d1c-7532-4268-ba9e-4ec89b2e75b6",
+      "name": "HTTP Request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "e759331c-378d-4ef1-bc3a-f901e08d450e",
+  "meta": {
+    "instanceId": "8397273a3517458995a3ca4ace3f899102ebd325e278fc8287ed4b0531ef130f"
+  },
+  "id": "PjHgiUOVlkjMVpte",
+  "tags": []
+}

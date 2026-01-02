@@ -1,0 +1,63 @@
+{
+  "name": "Update Region Türkiye (via Python)",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://192.168.100.27:8002/update_region/region_turkiye",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "6cae31da-dc8d-43a9-834e-9dfa84558277",
+      "name": "Update region_turkiye"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e810e6b8-e513-444b-9349-6bab520404b7",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Update region_turkiye",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "f07c7ad1-3d66-4189-a794-119579642cd9",
+  "meta": {
+    "instanceId": "8397273a3517458995a3ca4ace3f899102ebd325e278fc8287ed4b0531ef130f"
+  },
+  "id": "hQMCDD0m0JGbjEAN",
+  "tags": []
+}
